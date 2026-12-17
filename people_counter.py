@@ -106,7 +106,7 @@ def select_line(frame):
 def open_capture(source):
     """Open a file / URL / webcam index. Webcams on Windows open more reliably with DirectShow."""
     if isinstance(source, int) and os.name == "nt":
-        return cv2.VideoCapture(source, cv2.CAP_DSHOW)
+                return cv2.VideoCapture(source)
     return cv2.VideoCapture(source)
 
 
@@ -377,9 +377,14 @@ def main():
             # files: video time; live streams: wall clock (real FPS is unknown)
             t = frame_idx / src_fps if is_file else time.time() - t_start
 
-            res = model.track(frame, persist=True, classes=[0], conf=args.conf,
-                              iou=args.iou, imgsz=args.imgsz, tracker=args.tracker,
-                              device=args.device, half=args.half, verbose=False)[0]
+            track_kwargs = dict(persist=True, classes=[0], conf=args.conf,
+                                iou=args.iou, imgsz=args.imgsz,
+                                tracker=args.tracker, verbose=False)
+            if args.device is not None:
+                track_kwargs['device'] = args.device
+            if args.half:
+                track_kwargs['half'] = True
+            res = model.track(frame, **track_kwargs)[0]
 
             draw_line(frame, a, b)
             in_view = 0
