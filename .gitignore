@@ -1,0 +1,7 @@
+@"
+.venv/
+__pycache__/
+*.pt
+crossings.csv
+*.mp4
+"@ | Set-Content .gitignore
