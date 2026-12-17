@@ -103,6 +103,13 @@ def select_line(frame):
 # --------------------------------------------------------------------------- #
 # Threaded frame reader with auto-reconnect
 # --------------------------------------------------------------------------- #
+def open_capture(source):
+    """Open a file / URL / webcam index. Webcams on Windows open more reliably with DirectShow."""
+    if isinstance(source, int) and os.name == "nt":
+        return cv2.VideoCapture(source, cv2.CAP_DSHOW)
+    return cv2.VideoCapture(source)
+
+
 class FrameReader:
     def __init__(self, source, is_file):
         self.source = source
@@ -122,7 +129,7 @@ class FrameReader:
             if cap is None or not cap.isOpened():
                 if cap is not None:
                     cap.release()
-                cap = cv2.VideoCapture(self.source)
+                cap = open_capture(self.source)
                 if not cap.isOpened():
                     if self.is_file:
                         break
@@ -175,7 +182,7 @@ class LineCounter:
                  recover=True):
         self.a, self.b = a, b
         self.margin = margin
-        self.cooldown = cooldown          # video-seconds between counts of one ID
+        self.cooldown = cooldown          # seconds between counts of one ID (video time for files, wall clock for live)
         self.smooth = smooth              # EMA weight of the NEW point (1 = no smoothing)
         self.stale_frames = stale_frames
         self.recover_frames = recover_frames
@@ -292,7 +299,7 @@ def draw_panel(frame, counter, in_view, fps):
 # Main
 # --------------------------------------------------------------------------- #
 def main():
-    ap = argparse.ArgumentParser(description="YOLO people counter v2")
+    ap = argparse.ArgumentParser(description="YOLO people counter")
     ap.add_argument("--source", default="0", help="video file, RTSP/HTTP URL, or webcam index")
     ap.add_argument("--model", default="yolov8n.pt")
     ap.add_argument("--tracker", default="bytetrack.yaml", help="bytetrack.yaml | botsort.yaml")
@@ -321,7 +328,7 @@ def main():
     is_file = isinstance(source, str) and os.path.isfile(source)
 
     # Probe the stream for size / fps / first frame
-    probe = cv2.VideoCapture(source)
+    probe = open_capture(source)
     ok, first = probe.read()
     if not ok:
         raise SystemExit(f"Cannot read from source: {args.source}")
@@ -342,6 +349,8 @@ def main():
     if args.output:
         writer = cv2.VideoWriter(args.output, cv2.VideoWriter_fourcc(*"mp4v"),
                                  src_fps, (width, height))
+        if not writer.isOpened():
+            raise SystemExit(f"Cannot create output video: {args.output}")
 
     log_file, log_writer = None, None
     if args.log:
@@ -429,7 +438,7 @@ def main():
             if writer:
                 writer.write(frame)
             if not args.no_display:
-                cv2.imshow("People Counter v2", frame)
+                cv2.imshow("People Counter", frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
                     break
